@@ -6,6 +6,7 @@ export interface ProbeOptions {
   model?: string;
   prompt?: string;
   apiKey?: string;
+  headers?: Record<string, string>;
   runs?: number;
   timeoutMs?: number;
   assertContains?: string;
@@ -56,11 +57,13 @@ function percentile(sorted: number[], p: number): number {
   return sorted[idx];
 }
 
-function buildRequest(opts: Required<Pick<ProbeOptions, "format" | "model" | "prompt">> & { apiKey?: string }): {
+function buildRequest(
+  opts: Required<Pick<ProbeOptions, "format" | "model" | "prompt">> & { apiKey?: string; extraHeaders?: Record<string, string> }
+): {
   headers: Record<string, string>;
   body: string;
 } {
-  const headers: Record<string, string> = { "content-type": "application/json" };
+  const headers: Record<string, string> = { "content-type": "application/json", ...(opts.extraHeaders ?? {}) };
 
   if (opts.format === "anthropic") {
     if (opts.apiKey) headers["x-api-key"] = opts.apiKey;
@@ -138,7 +141,13 @@ export async function runProbe(options: ProbeOptions): Promise<ProbeReport> {
   const totalRuns = Math.max(1, options.runs ?? 3);
   const timeoutMs = options.timeoutMs ?? 15_000;
 
-  const { headers, body } = buildRequest({ format, model, prompt, apiKey: options.apiKey });
+  const { headers, body } = buildRequest({
+    format,
+    model,
+    prompt,
+    apiKey: options.apiKey,
+    extraHeaders: options.headers,
+  });
   const runs: ProbeRunResult[] = [];
 
   for (let i = 1; i <= totalRuns; i++) {

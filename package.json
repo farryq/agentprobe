@@ -1,6 +1,6 @@
 {
   "name": "@farryq/agentprobe",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Zero-dependency LLM & AI Agent HTTP endpoint smoke-tester, latency profiler (P50/P95) & response contract validator for OpenAI, Anthropic & Ollama APIs.",
   "type": "module",
   "license": "MIT",

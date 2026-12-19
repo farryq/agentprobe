@@ -9,7 +9,33 @@ function argVal(args: string[], flag: string): string | undefined {
   return i >= 0 ? args[i + 1] : undefined;
 }
 
-async function runDemo(isJson: boolean, isMarkdown = false): Promise<void> {
+function parseHeaders(args: string[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--header" && args[i + 1]) {
+      const idx = args[i + 1].indexOf(":");
+      if (idx > 0) {
+        const key = args[i + 1].slice(0, idx).trim();
+        const val = args[i + 1].slice(idx + 1).trim();
+        if (key) out[key] = val;
+      }
+    }
+  }
+  return out;
+}
+
+function writeOrPrint(content: string, outPath?: string): void {
+  if (outPath) {
+    const dest = path.resolve(outPath);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, content + "\n", "utf8");
+    console.log(`Wrote probe report to ${outPath}`);
+  } else {
+    console.log(content);
+  }
+}
+
+async function runDemo(isJson: boolean, isMarkdown = false, outPath?: string): Promise<void> {
   const server = http.createServer((req, res) => {
     req.resume();
     req.on("end", () => {
@@ -34,12 +60,13 @@ async function runDemo(isJson: boolean, isMarkdown = false): Promise<void> {
       runs: 3,
       assertContains: "OK",
     });
-    console.log(
+    writeOrPrint(
       isJson
         ? JSON.stringify(report, null, 2)
         : isMarkdown
           ? renderProbeMarkdown([report])
-          : renderProbeReport(report)
+          : renderProbeReport(report),
+      outPath
     );
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -49,19 +76,20 @@ async function runDemo(isJson: boolean, isMarkdown = false): Promise<void> {
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   if (args.length === 0 || args.includes("-h") || args.includes("--help")) {
-    console.log(`agentprobe v0.2.0 — LLM & AI Agent HTTP endpoint smoke-tester, latency profiler & contract validator
+    console.log(`agentprobe v0.3.0 — LLM & AI Agent HTTP endpoint smoke-tester, latency profiler & contract validator
 
 Usage:
-  agentprobe <url> [--format openai|anthropic|ollama] [--model name] [--prompt text] [--api-key-env ENV_VAR] [--runs 3] [--max-p95-ms 1500] [--timeout-ms 15000] [--assert-contains text] [--expect-json] [--markdown] [--ci] [--json]
-  agentprobe --matrix <targets.json> [--markdown] [--ci] [--json]
-  agentprobe --demo [--markdown] [--json]`);
+  agentprobe <url> [--format openai|anthropic|ollama] [--model name] [--prompt text] [--api-key-env ENV_VAR] [--header "Key: Value"] [--runs 3] [--max-p95-ms 1500] [--timeout-ms 15000] [--assert-contains text] [--expect-json] [--markdown] [--out <file>] [--ci] [--json]
+  agentprobe --matrix <targets.json> [--markdown] [--out <file>] [--ci] [--json]
+  agentprobe --demo [--markdown] [--out <file>] [--json]`);
     return;
   }
 
   const isJson = args.includes("--json");
   const isMarkdown = args.includes("--markdown");
+  const outPath = argVal(args, "--out");
   if (args.includes("--demo")) {
-    await runDemo(isJson, isMarkdown);
+    await runDemo(isJson, isMarkdown, outPath);
     return;
   }
 
@@ -69,12 +97,13 @@ Usage:
   if (matrixPath) {
     const targets = JSON.parse(fs.readFileSync(path.resolve(matrixPath), "utf8")) as MatrixTarget[];
     const reports = await runProbeMatrix(targets);
-    console.log(
+    writeOrPrint(
       isJson
         ? JSON.stringify(reports, null, 2)
         : isMarkdown
           ? renderProbeMarkdown(reports)
-          : reports.map(renderProbeReport).join("\n\n")
+          : reports.map(renderProbeReport).join("\n\n"),
+      outPath
     );
     if (args.includes("--ci") && reports.some((r) => !r.healthy)) {
       process.exitCode = 1;
@@ -82,7 +111,7 @@ Usage:
     return;
   }
 
-  const flagsWithValues = new Set(["--format", "--model", "--prompt", "--api-key-env", "--runs", "--max-p95-ms", "--timeout-ms", "--assert-contains", "--matrix"]);
+  const flagsWithValues = new Set(["--format", "--model", "--prompt", "--api-key-env", "--header", "--runs", "--max-p95-ms", "--timeout-ms", "--assert-contains", "--matrix", "--out"]);
   const url = args.find((a, i) => !a.startsWith("-") && !flagsWithValues.has(args[i - 1] ?? ""));
   if (!url) {
     console.error("Error: provide target <url>, --matrix <targets.json>, or --demo");
@@ -102,6 +131,7 @@ Usage:
     model: argVal(args, "--model"),
     prompt: argVal(args, "--prompt"),
     apiKey,
+    headers: parseHeaders(args),
     runs: runsRaw && Number.isFinite(Number(runsRaw)) ? Number(runsRaw) : 3,
     timeoutMs: timeoutRaw && Number.isFinite(Number(timeoutRaw)) ? Number(timeoutRaw) : 15_000,
     assertContains: argVal(args, "--assert-contains"),
@@ -109,12 +139,13 @@ Usage:
     maxP95Ms: maxP95Raw && Number.isFinite(Number(maxP95Raw)) ? Number(maxP95Raw) : undefined,
   });
 
-  console.log(
+  writeOrPrint(
     isJson
       ? JSON.stringify(report, null, 2)
       : isMarkdown
         ? renderProbeMarkdown([report])
-        : renderProbeReport(report)
+        : renderProbeReport(report),
+    outPath
   );
   if (args.includes("--ci") && !report.healthy) {
     process.exitCode = 1;
