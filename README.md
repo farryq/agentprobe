@@ -12,8 +12,11 @@ Zero-dependency **LLM & AI Agent HTTP endpoint smoke-tester, latency profiler (P
 # Run self-contained local demo against an ephemeral mock server
 npx @farryq/agentprobe --demo
 
-# Smoke-test an OpenAI-compatible endpoint with API key from env var
-npx @farryq/agentprobe https://api.openai.com/v1/chat/completions --format openai --model gpt-4o-mini --api-key-env OPENAI_API_KEY --assert-contains OK --ci
+# Probe multiple endpoints from a matrix JSON and emit a Markdown PR table
+npx @farryq/agentprobe --matrix targets.json --markdown --ci
+
+# Enforce a P95 latency SLA budget
+npx @farryq/agentprobe https://api.openai.com/v1/chat/completions --format openai --model gpt-4o-mini --api-key-env OPENAI_API_KEY --max-p95-ms 1500 --ci
 
 # Validate Anthropic endpoint returns valid JSON
 npx @farryq/agentprobe https://api.anthropic.com/v1/messages --format anthropic --model claude-sonnet-4 --api-key-env ANTHROPIC_API_KEY --expect-json --ci

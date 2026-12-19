@@ -10,6 +10,20 @@ export interface ProbeOptions {
   timeoutMs?: number;
   assertContains?: string;
   expectJson?: boolean;
+  maxP95Ms?: number;
+}
+
+export interface MatrixTarget {
+  name?: string;
+  url: string;
+  format?: ProbeFormat;
+  model?: string;
+  prompt?: string;
+  apiKeyEnv?: string;
+  runs?: number;
+  assertContains?: string;
+  expectJson?: boolean;
+  maxP95Ms?: number;
 }
 
 export interface ProbeRunResult {
@@ -232,6 +246,8 @@ export async function runProbe(options: ProbeOptions): Promise<ProbeReport> {
   const passedRuns = runs.filter((r) => r.ok).length;
   const failedRuns = totalRuns - passedRuns;
   const latencies = runs.map((r) => r.latencyMs).sort((a, b) => a - b);
+  const p95LatencyMs = percentile(latencies, 95);
+  const withinSla = options.maxP95Ms === undefined || p95LatencyMs <= options.maxP95Ms;
 
   return {
     url: options.url,
@@ -242,11 +258,49 @@ export async function runProbe(options: ProbeOptions): Promise<ProbeReport> {
     failedRuns,
     successRatePct: Number(((passedRuns / totalRuns) * 100).toFixed(1)),
     p50LatencyMs: percentile(latencies, 50),
-    p95LatencyMs: percentile(latencies, 95),
+    p95LatencyMs,
     maxLatencyMs: latencies.length > 0 ? latencies[latencies.length - 1] : 0,
-    healthy: failedRuns === 0,
+    healthy: failedRuns === 0 && withinSla,
     runs,
   };
+}
+
+export async function runProbeMatrix(targets: MatrixTarget[]): Promise<ProbeReport[]> {
+  const reports: ProbeReport[] = [];
+  for (const t of targets) {
+    const apiKey = t.apiKeyEnv ? process.env[t.apiKeyEnv] : undefined;
+    reports.push(
+      await runProbe({
+        url: t.url,
+        format: t.format,
+        model: t.model,
+        prompt: t.prompt,
+        apiKey,
+        runs: t.runs,
+        assertContains: t.assertContains,
+        expectJson: t.expectJson,
+        maxP95Ms: t.maxP95Ms,
+      })
+    );
+  }
+  return reports;
+}
+
+export function renderProbeMarkdown(reports: ProbeReport[]): string {
+  const allOk = reports.every((r) => r.healthy);
+  const lines = [
+    `### 🩺 agentprobe Report — ${allOk ? "PASS" : "FAIL"}`,
+    "",
+    `| Status | Format | Model | Endpoint | Success | P50 | P95 | Max |`,
+    `| :---: | :--- | :--- | :--- | ---: | ---: | ---: | ---: |`,
+  ];
+  for (const r of reports) {
+    const badge = r.healthy ? "✅" : "❌";
+    lines.push(
+      `| ${badge} | \`${r.format}\` | \`${r.model}\` | \`${r.url}\` | ${r.passedRuns}/${r.totalRuns} (${r.successRatePct}%) | ${r.p50LatencyMs}ms | ${r.p95LatencyMs}ms | ${r.maxLatencyMs}ms |`
+    );
+  }
+  return lines.join("\n");
 }
 
 export function renderProbeReport(report: ProbeReport): string {
