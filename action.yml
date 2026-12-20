@@ -1,0 +1,26 @@
+name: "agentprobe LLM Endpoint Smoke-Test"
+description: "Smoke-test OpenAI, Anthropic & Ollama HTTP endpoints for P50/P95 latency SLAs and response contracts in CI."
+author: "farryq"
+branding:
+  icon: "activity"
+  color: "green"
+inputs:
+  matrix:
+    description: "Path to targets matrix JSON file"
+    required: true
+  markdown-summary:
+    description: "Append Markdown probe table to GITHUB_STEP_SUMMARY"
+    required: false
+    default: "true"
+runs:
+  using: "composite"
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+    - shell: bash
+      run: |
+        if [ "${{ inputs.markdown-summary }}" = "true" ]; then
+          npx -y @farryq/agentprobe@0.4.0 --matrix "${{ inputs.matrix }}" --markdown >> "$GITHUB_STEP_SUMMARY"
+        fi
+        npx -y @farryq/agentprobe@0.4.0 --matrix "${{ inputs.matrix }}" --ci

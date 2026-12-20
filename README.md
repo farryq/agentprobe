@@ -22,6 +22,15 @@ npx @farryq/agentprobe https://api.openai.com/v1/chat/completions --format opena
 npx @farryq/agentprobe https://api.anthropic.com/v1/messages --format anthropic --model claude-sonnet-4 --api-key-env ANTHROPIC_API_KEY --expect-json --ci
 ```
 
+## GitHub Actions
+
+```yaml
+- uses: farryq/agentprobe@v0.4.0
+  with:
+    matrix: targets.json
+    markdown-summary: "true"
+```
+
 ## License
 
 MIT © farryq
